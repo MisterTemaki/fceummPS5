@@ -1703,8 +1703,8 @@ expect "$UPD check 9.10 --until available,failed | grep -q '^available|9.11|' &&
 pkill -f 'build/host/fceumm-ps5-(installer|helper)' 2>/dev/null; sleep 0.3
 pkill -f "http.server $SPORT" 2>/dev/null
 [ "$M" != "$T" ] && rm -rf "${M:?}"
-# d. the version: 1.2, contentVersion 01.020.000
-expect "[ '$VER' = 1.2 ] && [ '$CVER' = 01.020.000 ]" "version 1.2, contentVersion 01.020.000"
+# d. the version: 1.3, contentVersion 01.030.000
+expect "[ '$VER' = 1.3 ] && [ '$CVER' = 01.030.000 ]" "version 1.3, contentVersion 01.030.000"
 fi
 
 if want 38; then

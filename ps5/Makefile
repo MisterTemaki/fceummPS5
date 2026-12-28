@@ -26,7 +26,7 @@
 PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
 PS5_HOST ?= ps5
 PS5_PORT ?= 9021
-VERSION ?= 1.2
+VERSION ?= 1.3
 # the libretro-fceumm snapshot this port is built from (its master branch, October 2026)
 CORE_VERSION := 2026.10
 TITLE_ID ?= PPSA99013
@@ -241,8 +241,27 @@ $(PS5_OUT)/port/installer/helper_main.o: installer/installer_main.cpp coreorbis/
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) $(EXTRA_FLAGS) -c -o $@ $<
 
 # 1. the helper payload (built into the app, which sends it to the ELF loader when no helper answers)
-$(PS5_OUT)/NESFCEUmmPS5-helper.elf: $(PS5_HELPER_OBJ)
-	$(PS5_CXX) -o $@ $^ $(PS5_PAYLOAD_LIBS)
+# 1.3 (fceummPS5#3): the SDK's crt must know the firmwares the payloads start on (14.23 and the others it added since
+# v0.45): its __kernel_init checked before a payload is linked, and each payload's own after. The payloads are linked
+# again when the SDK (its path, build/sdk.stamp) or its crt1.o changes.
+LLVM_OBJDUMP ?= $(firstword $(shell command -v llvm-objdump llvm-objdump-18 2>/dev/null) llvm-objdump)
+SDK_CRT := $(PS5_PAYLOAD_SDK)/target/lib/crt1.o
+SDK_STAMP := build/sdk.stamp
+ifneq ($(shell cat $(SDK_STAMP) 2>/dev/null),$(PS5_PAYLOAD_SDK))
+$(shell mkdir -p build && printf '%s\n' '$(PS5_PAYLOAD_SDK)' >$(SDK_STAMP))
+endif
+# (make clean dist: clean deletes build/ after the line above wrote the stamp)
+$(SDK_STAMP):
+	@mkdir -p $(dir $@) && printf '%s\n' '$(PS5_PAYLOAD_SDK)' >$@
+SDK_FIRMWARE_OK := $(PS5_OUT)/sdk-firmware.ok
+$(SDK_FIRMWARE_OK): $(SDK_CRT) $(SDK_STAMP) tools/check_sdk_firmware.py
+	@mkdir -p $(dir $@)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $<
+	@touch $@
+
+$(PS5_OUT)/NESFCEUmmPS5-helper.elf: $(PS5_HELPER_OBJ) $(SDK_FIRMWARE_OK) $(SDK_CRT)
+	$(PS5_CXX) -o $@ $(filter-out $(SDK_CRT) $(SDK_FIRMWARE_OK),$^) $(PS5_PAYLOAD_LIBS)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $@ || { rm -f $@; exit 1; }
 
 $(PS5_OUT)/helper_data.o: coreorbis/orbis-shims/helper_data.cpp coreorbis/orbis-shims/ProsperoJailbreak.h $(PS5_OUT)/NESFCEUmmPS5-helper.elf $(DEFS_STAMP)
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) -DHELPER_ELF='"$(abspath $(PS5_OUT)/NESFCEUmmPS5-helper.elf)"' -c -o $@ $<
@@ -260,8 +279,9 @@ APP_DATA_DEFS = -DAPP_EBOOT='"$(abspath $(APP_OUT)/eboot.bin)"' -DAPP_PARAM='"$(
 $(PS5_OUT)/install_data.o: coreorbis/orbis-shims/install_data.cpp coreorbis/orbis-shims/ProsperoInstall.h $(APP_FILES) $(DEFS_STAMP)
 	$(PS5_CXX) -std=c++17 $(PS5_OPT) $(DEFS) $(INCS) $(PORT_WARN) $(APP_DATA_DEFS) -c -o $@ $<
 
-$(PS5_OUT)/NESFCEUmmPS5.elf: $(PS5_INSTALLER_OBJ) $(PS5_OUT)/install_data.o
-	$(PS5_CXX) -o $@ $^ $(PS5_PAYLOAD_LIBS)
+$(PS5_OUT)/NESFCEUmmPS5.elf: $(PS5_INSTALLER_OBJ) $(PS5_OUT)/install_data.o $(SDK_FIRMWARE_OK) $(SDK_CRT)
+	$(PS5_CXX) -o $@ $(filter-out $(SDK_CRT) $(SDK_FIRMWARE_OK),$^) $(PS5_PAYLOAD_LIBS)
+	python3 tools/check_sdk_firmware.py $(LLVM_OBJDUMP) $@ || { rm -f $@; exit 1; }
 	@echo "built $@ ($$(stat -c %s $@) bytes)"
 
 $(PS5_OUT)/NESFCEUmmPS5-stripped.elf: $(PS5_OUT)/NESFCEUmmPS5.elf

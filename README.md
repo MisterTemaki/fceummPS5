@@ -30,13 +30,14 @@ one is [README-FCEUmm.md](README-FCEUmm.md)). The core (`src/`: the CPU, PPU, AP
 libretro port (`src/drivers/libretro/libretro.c`) are compiled as they are. The frontend drives the core through its
 libretro interface and plays the part RetroArch plays on a PC.
 
-> **Status (1.2):** builds with the ps5-payload-dev SDK into a signed native app, and passes 546 host tests,
+> **Status (1.3):** builds with the ps5-payload-dev SDK into a signed native app, and passes 546 host tests,
 > which run the same code (the FCEUmm core included) on Linux with the PS5 calls simulated: a hand-assembled NES test
 > program is played through the whole chain -- the shelf, the pad, the core, the video and sound output -- as an
 > NES 2.0, iNES 1.0 and UNIF file, in NTSC and PAL, from a zip and a `.7z` and as a Disk System image; games are
 > played from a network share standing in for a NAS. netfs's own 235 checks, the NFS backend's 36 tests and the 7z
-> reader's 43 checks pass too. It has not yet been run on a console (nor have network shares, `.7z` archives, four
-> players or the updates from the app). If something fails, the logs in `/data/fceumm/logs/` say where.
+> reader's 43 checks pass too. 1.2 ran on a PS5 before its release. 1.3's payloads are built with the SDK's start-up
+> code that knows firmware 14.20, 14.22, 14.23, 14.40 and 14.42 besides the earlier ones (see [Versions](#versions)).
+> If something fails, the logs in `/data/fceumm/logs/` say where.
 
 ## What it takes from Mesen and Nestopia
 
@@ -88,8 +89,8 @@ sits next to Snes9x PS5 (PPSA99009, helper port 9083), Mesen2 PS5 (PPSA99010, po
 
 ## Versions
 
-Every release carries its version in the file name: `NESFCEUmmPS5-v1.2.elf`, `NESFCEUmmPS5-v1.2-PPSA99013.zip` (the
-app's own updates) and `fceumm-ps5-v1.2-src.zip` (`make dist`). From 1.2 on the app updates itself (Settings,
+Every release carries its version in the file name: `NESFCEUmmPS5-v1.3.elf`, `NESFCEUmmPS5-v1.3-PPSA99013.zip` (the
+app's own updates) and `fceumm-ps5-v1.3-src.zip` (`make dist`). From 1.2 on the app updates itself (Settings,
 SYSTEM, Updates: see [Updates](#updates)); when updating with the ELF, replace the old one with the new one in your
 autoload or Payload Manager. In this README, "`NESFCEUmmPS5.elf`" always means the current release's ELF.
 
@@ -144,6 +145,18 @@ not released on their own.
 - The build: a new version rebuilds every file that carries it (`build/defs.stamp`); the two identical home-screen
   backgrounds are built into the ELF once (30.2 MB -> 22.2 MB).
 
+**1.3:** firmware **14.20, 14.22, 14.23, 14.40 and 14.42** (thanks to JHarding86 for asking,
+[issue #3](https://github.com/MisterTemaki/fceummPS5/issues/3)).
+- The installer (`NESFCEUmmPS5-v1.3.elf`) and the helper are payloads: they start with the ps5-payload-dev SDK's start-up
+  code, which finds the console's kernel by its firmware version and refuses to start on a version it doesn't know.
+  1.2 was built with an SDK whose start-up code knows firmware up to 14.10 at most, so on 14.20 and later its installer
+  did not start and its app could not leave its sandbox. 1.3 is built with the SDK's current start-up code (commit `ca939c8`,
+  2026-12-27), which knows 14.20 and 14.22 (v0.50), 14.23, 14.40 and 14.42; firmware up to 14.10 starts as before.
+- The build checks it: `tools/check_sdk_firmware.py` reads the firmware cases of the start-up code (`__kernel_init`) and
+  stops the build when the SDK's `crt1.o` doesn't know those firmwares; it reads each payload's own after it is
+  linked, and the payloads are linked again when the SDK or its `crt1.o` changes (see [Building](#building)).
+- Nothing else changed: the app, the core and the settings are 1.2's.
+
 ## Updates
 
 From 1.2 on, the app updates itself from this repository's GitHub releases, as Genesis Plus GX PS5 and FBNeo PS5 do
@@ -189,7 +202,8 @@ it at once; the logs stay in English.
 ## Requirements
 
 - A jailbroken PS5 with **kstuff** (or kstuff-lite) and an **ELF loader** on port 9021: elfldr, etaHEN, or the
-  one PS5 Payload Manager uses.
+  one PS5 Payload Manager uses. Firmware: every version the payload SDK knows; since 1.3 that includes 14.20, 14.22,
+  14.23, 14.40 and 14.42 (1.2's payloads don't start on those).
 - **ShadowMountPlus**, so the icon appears on the home screen (the same one PS5SX2 uses).
 - Your own games, and the Famicom Disk System BIOS (`disksys.rom`, 8 KiB) for disk games. None are included.
 
@@ -197,10 +211,10 @@ it at once; the logs stay in English.
 
 1. **Send `NESFCEUmmPS5.elf`** with PS5 Payload Manager, or from a PC on the same network:
    ```sh
-   nc -q0 PS5_IP 9021 < NESFCEUmmPS5-v1.2.elf
+   nc -q0 PS5_IP 9021 < NESFCEUmmPS5-v1.3.elf
    ```
    It installs the app in `/data/homebrew/PPSA99013/` (`eboot.bin`, `sce_module/libc.prx`, `param.json`, the
-   icon and the backgrounds), shows **"NES FCEUmm PS5 1.2 installed. Open it from the NES FCEUmm PS5 icon on the
+   icon and the backgrounds), shows **"NES FCEUmm PS5 1.3 installed. Open it from the NES FCEUmm PS5 icon on the
    home screen."** and stays running as the helper.
 2. **Open the NES FCEUmm PS5 icon.** The game shelf appears and the controller works.
 3. **Copy your games** to their system's folder, over FTP for example. The app makes the folders on its first
@@ -526,8 +540,7 @@ high-resolution ones and adding the pack's backgrounds and music where the core 
 
 Good to know: HD packs are made for one exact ROM (most say which in `hires.txt`); a pack for another dump may show
 wrong tiles. Large packs take memory and time to load; `boot.log` shows the core's lines about the pack (`[core]
-...`). This support comes from FCEUmm's own HD pack renderer; on the PS5 it has been checked against the core's
-code, not yet with a real pack on a console.
+...`). This support comes from FCEUmm's own HD pack renderer, compiled as it is.
 
 ## CRT shaders
 
@@ -617,13 +630,19 @@ covers, emu, menu), and the return addresses, which map into `ps5/build/app/fceu
 - `.7z` archives packed with BZip2, Deflate or Zstandard, or encrypted, are refused.
 - Network shares: SMB 2/3 and NFS 3/4, read only, up to 8; names of servers often don't resolve on the console (use
   the IP address). Tested here with a folder of the test machine standing in for the share, and the NFS backend
-  against a mock and loopback sockets; not yet on a PS5, nor against a real NAS in this port (Beetle PCE PS5, Genesis
-  Plus GX PS5 and Snes9x PS5 run the same code).
+  against a mock and loopback sockets; Beetle PCE PS5, Genesis Plus GX PS5 and Snes9x PS5 run the same code (Genesis
+  Plus GX PS5 2.2 from an NFS share on a PS5).
 
 ## Building
 
-Requirements: the [ps5-payload-dev SDK](https://github.com/ps5-payload-dev/sdk) v0.42 or newer, clang/lld 18, and
-g++ with ASan for the tests.
+Requirements: the [ps5-payload-dev SDK](https://github.com/ps5-payload-dev/sdk) with the start-up code (`crt1.o`) of
+commit `6dfb63e` (2026-11-27) or newer, for firmware 14.23 and later; clang/lld 18, and g++ with ASan for the tests. Its
+binary releases up to v0.50 don't have it yet: build the SDK from its `master` as its own README says (`make`, `make
+DESTDIR=/opt/ps5-payload-sdk install` and `./libcxx.sh` for libc++, which the app links), or build only its `crt/`
+(`make -C crt`) and put that `crt1.o` in `target/lib/` of an installed v0.45 or v0.50 (since v0.45 only `crt/`, two headers and its meson wrapper changed; 1.3's release was built this way, with
+`ca939c8`). The build
+stops, saying so, when the SDK's `crt1.o` doesn't know firmware 14.20, 14.22, 14.23, 14.40 and 14.42
+(`tools/check_sdk_firmware.py`, with `llvm-objdump`).
 
 ```sh
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
